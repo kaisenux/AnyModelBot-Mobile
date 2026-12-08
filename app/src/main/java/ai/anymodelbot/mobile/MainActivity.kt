@@ -67,7 +67,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
 @Composable private fun ChatPage(db:AppDatabase,sec:SecureStore,agentId:Long,onAgent:(Long)->Unit,revision:Int,changed:()->Unit) {
     val ctx=LocalContext.current; val agents=remember(revision){db.agents()}; val agent=agents.firstOrNull{it.id==agentId}?:agents.first()
     var history by remember(agentId,revision){mutableStateOf(db.messages(agent.id))}; var input by remember{mutableStateOf("")}
-    var busy by remember{mutableStateOf(false)}; var error by remember{mutableStateOf("")}; var menu by remember{mutableStateOf(false)}
+    var busy by remember{mutableStateOf(false)}; var error by remember{mutableStateOf("")}; var menu by remember{mutableStateOf(false)}; var clearConfirm by remember{mutableStateOf(false)}
     var team by remember{mutableStateOf(false)}; var teamIds by remember{mutableStateOf(setOf(agent.id))}
     val scope= rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(14.dp)) {
@@ -76,6 +76,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
             Box { TextButton(onClick={menu=true}){Text(agent.name);Icon(Icons.Default.ExpandMore,null)}
                 DropdownMenu(expanded=menu,onDismissRequest={menu=false}){agents.forEach{a->DropdownMenuItem(text={Text(a.name)},onClick={onAgent(a.id).also{menu=false}})}}
             }
+            IconButton(onClick={clearConfirm=true},enabled=history.isNotEmpty()&&!busy){Icon(Icons.Default.DeleteSweep,"Clear conversation",tint=Color.LightGray)}
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             FilterChip(selected=!team,onClick={team=false},label={Text("Single")})
@@ -125,6 +126,13 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
             }){Icon(Icons.Default.Send,"Send",tint=blue)}
         }
     }
+    if(clearConfirm) AlertDialog(
+        onDismissRequest={clearConfirm=false},
+        title={Text("Clear conversation?")},
+        text={Text("This permanently deletes the local chat history for " + agent.name + ". Saved memories are kept.")},
+        confirmButton={TextButton(onClick={db.clearMessages(agent.id);history=emptyList();clearConfirm=false;changed()}){Text("Clear")}},
+        dismissButton={TextButton(onClick={clearConfirm=false}){Text("Cancel")}}
+    )
 }
 
 @Composable private fun AgentsPage(db:AppDatabase,active:Long,onSelect:(Long)->Unit,revision:Int,changed:()->Unit) {
