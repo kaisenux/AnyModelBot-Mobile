@@ -163,9 +163,13 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
         ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
             OutlinedTextField(provider,{},Modifier.menuAnchor().fillMaxWidth(),readOnly=true,label={Text("API format")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)})
             ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                listOf("OpenAI-compatible","Anthropic").forEach{item->DropdownMenuItem(text={Text(item)},onClick={
+                listOf("OpenAI-compatible","Anthropic","Gemini").forEach{item->DropdownMenuItem(text={Text(item)},onClick={
                     setProvider(item);prefs.edit().putString("provider",item).apply()
-                    if(item=="Anthropic"&&base=="https://api.openai.com/v1")setBase("https://api.anthropic.com/v1")
+                    when(item) {
+                        "Anthropic" -> { if(base=="https://api.openai.com/v1")setBase("https://api.anthropic.com/v1"); if(model=="gpt-4o-mini")setModel("claude-3-5-haiku-latest") }
+                        "Gemini" -> { setBase("https://generativelanguage.googleapis.com/v1beta"); if(model=="gpt-4o-mini"||model.startsWith("claude-"))setModel("gemini-2.5-flash") }
+                        else -> { if(base=="https://api.anthropic.com/v1"||base=="https://generativelanguage.googleapis.com/v1beta")setBase("https://api.openai.com/v1"); if(model.startsWith("gemini-")||model.startsWith("claude-"))setModel("gpt-4o-mini") }
+                    }
                     expanded=false
                 })}
             }
@@ -183,6 +187,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
             Text("DeepSeek: https://api.deepseek.com/v1",color=Color.LightGray)
             Text("OpenRouter: https://openrouter.ai/api/v1",color=Color.LightGray)
             Text("Anthropic: https://api.anthropic.com/v1",color=Color.LightGray)
+            Text("Gemini: https://generativelanguage.googleapis.com/v1beta",color=Color.LightGray)
             Text("Use the exact model ID and provider API base URL.",color=Color.LightGray)
         }}
         Spacer(Modifier.height(12.dp))
