@@ -11,6 +11,8 @@ Native Android implementation inspired by [AnyModelBot](https://github.com/model
 - OpenAI-compatible Chat Completions, Anthropic Messages and native Gemini generateContent APIs.
 - API-key encryption using Android Keystore (AES-GCM).
 - Local SQLite chat, agent, memory and skill storage.
+- User-managed per-agent memory notes (add and delete).
+- Skill library controls (import, enable/disable and delete).
 - Import text-based SKILL.md files into local skill library.
 
 ## Build
