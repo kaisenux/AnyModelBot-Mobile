@@ -6,7 +6,8 @@ Native Android implementation inspired by [AnyModelBot](https://github.com/model
 
 - Android 6.0+ (min SDK 23).
 - ARMv7 and ARM64 APK targets.
-- Multiple agents with individual names, personas and chat histories.
+- Multiple agents with individual names, editable personas and separate chat histories.
+- Agent deletion with associated local history and memory cleanup.
 - Sequential team runs with up to five selected agents.
 - OpenAI-compatible Chat Completions, Anthropic Messages and native Gemini generateContent APIs.
 - API-key encryption using Android Keystore (AES-GCM).
