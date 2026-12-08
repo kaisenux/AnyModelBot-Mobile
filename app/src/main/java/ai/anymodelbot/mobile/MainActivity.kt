@@ -128,19 +128,43 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
 }
 
 @Composable private fun AgentsPage(db:AppDatabase,active:Long,onSelect:(Long)->Unit,revision:Int,changed:()->Unit) {
-    val agents=remember(revision){db.agents()};var add by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var prompt by remember{mutableStateOf("")}
+    val agents=remember(revision){db.agents()}
+    var add by remember{mutableStateOf(false)}
+    var name by remember{mutableStateOf("")}
+    var prompt by remember{mutableStateOf("")}
+    var editing by remember{mutableStateOf<Agent?>(null)}
+    var deleting by remember{mutableStateOf<Agent?>(null)}
+    var editName by remember{mutableStateOf("")}
+    var editPrompt by remember{mutableStateOf("")}
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically){Text("Your agents",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));Button(onClick={add=true}){Icon(Icons.Default.Add,null);Text("New")}}
         Text("Separate personas and conversation histories.",color=Color.LightGray)
         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(agents){a->
             Card(Modifier.fillMaxWidth().clickable{onSelect(a.id)},colors=CardDefaults.cardColors(containerColor=panel)){
-                Column(Modifier.padding(14.dp)){Row{Text(a.name,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));if(a.id==active)Text("ACTIVE",color=blue)};Text(a.prompt,color=Color.LightGray,maxLines=2);Text("Model: "+a.model,color=blue,style=MaterialTheme.typography.labelSmall)}
+                Column(Modifier.padding(14.dp)){
+                    Row{Text(a.name,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));if(a.id==active)Text("ACTIVE",color=blue)}
+                    Text(a.prompt,color=Color.LightGray,maxLines=2)
+                    Text("Model: "+a.model,color=blue,style=MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick={editing=a;editName=a.name;editPrompt=a.prompt}) { Icon(Icons.Default.Edit,null);Text("Edit") }
+                        TextButton(onClick={deleting=a},enabled=agents.size>1) { Icon(Icons.Default.Delete,null);Text("Delete") }
+                    }
+                }
             }
         }}
     }
     if(add)AlertDialog(onDismissRequest={add=false},title={Text("Create agent")},text={Column{
         OutlinedTextField(name,{name=it},label={Text("Name")});OutlinedTextField(prompt,{prompt=it},label={Text("Personality / instructions")},minLines=3)
     }},confirmButton={TextButton(onClick={if(name.isNotBlank()&&prompt.isNotBlank()){db.addAgent(name.trim(),prompt.trim());name="";prompt="";add=false;changed()}}){Text("Create")}},dismissButton={TextButton(onClick={add=false}){Text("Cancel")}})
+    editing?.let { target ->
+        AlertDialog(onDismissRequest={editing=null},title={Text("Edit agent")},text={Column{
+            OutlinedTextField(editName,{editName=it},label={Text("Name")})
+            OutlinedTextField(editPrompt,{editPrompt=it},label={Text("Personality / instructions")},minLines=3)
+        }},confirmButton={TextButton(onClick={if(editName.isNotBlank()&&editPrompt.isNotBlank()){db.updateAgent(target.id,editName.trim(),editPrompt.trim());editing=null;changed()}}){Text("Save")}},dismissButton={TextButton(onClick={editing=null}){Text("Cancel")}})
+    }
+    deleting?.let { target ->
+        AlertDialog(onDismissRequest={deleting=null},title={Text("Delete " + target.name + "?")},text={Text("This also deletes this agent's local chat history and saved memories.")},confirmButton={TextButton(onClick={val next=db.deleteAgent(target.id);if(next!=null&&target.id==active)onSelect(next);deleting=null;changed()}){Text("Delete")}},dismissButton={TextButton(onClick={deleting=null}){Text("Cancel")}})
+    }
 }
 
 @Composable private fun SkillsPage(db:AppDatabase,revision:Int,changed:()->Unit) {
