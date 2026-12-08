@@ -35,9 +35,10 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
     var tab by remember { mutableIntStateOf(0) }; var revision by remember { mutableIntStateOf(0) }
     var active by remember { mutableLongStateOf(db.agents().firstOrNull()?.id ?: 1L) }
     val ctx= LocalContext.current
-    var provider by remember { mutableStateOf("OpenAI-compatible") }
-    var base by remember { mutableStateOf("https://api.openai.com/v1") }
-    var model by remember { mutableStateOf("gpt-4o-mini") }
+    val providerPrefs=remember { ctx.getSharedPreferences("provider_settings",0) }
+    var provider by remember { mutableStateOf(providerPrefs.getString("provider","OpenAI-compatible") ?: "OpenAI-compatible") }
+    var base by remember { mutableStateOf(providerPrefs.getString("base_url","https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
+    var model by remember { mutableStateOf(providerPrefs.getString("model","gpt-4o-mini") ?: "gpt-4o-mini") }
     var key by remember { mutableStateOf(sec.readApiKey()) }
     MaterialTheme(colorScheme=darkColorScheme(primary=blue,background=bg,surface=panel)) {
         Scaffold(containerColor=bg,bottomBar={
