@@ -44,9 +44,9 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
     MaterialTheme(colorScheme=darkColorScheme(primary=blue,background=bg,surface=panel)) {
         Scaffold(containerColor=bg,bottomBar={
             NavigationBar(containerColor=panel) {
-                listOf("Chat","Agents","Skills","Settings").forEachIndexed { i,label ->
+                listOf("Chat","Agents","Skills","Memory","Settings").forEachIndexed { i,label ->
                     NavigationBarItem(selected=tab==i,onClick={tab=i},icon={
-                        Icon(when(i){0->Icons.Default.Chat;1->Icons.Default.Groups;2->Icons.Default.Extension;else->Icons.Default.Settings},null)
+                        Icon(when(i){0->Icons.Default.Chat;1->Icons.Default.Groups;2->Icons.Default.Extension;3->Icons.Default.Bookmark;else->Icons.Default.Settings},null)
                     },label={Text(label)})
                 }
             }
@@ -56,6 +56,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
                     0->ChatPage(db,sec,active,{active=it},revision){revision++}
                     1->AgentsPage(db,active,{active=it;tab=0},revision){revision++}
                     2->SkillsPage(db,revision){revision++}
+                    3->MemoryPage(db,active,revision){revision++}
                     else->SettingsPage(provider,{provider=it},base,{base=it},model,{model=it},key,{key=it;sec.saveApiKey(it)})
                 }
             }
@@ -151,7 +152,42 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
     Column(Modifier.fillMaxSize().padding(16.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){Text("Skills library",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));Button(onClick={picker.launch(arrayOf("text/*","application/octet-stream"))}){Icon(Icons.Default.FileOpen,null);Text("Import")}}
         Text(status,color=Color.LightGray);Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(skills){s->Card(colors=CardDefaults.cardColors(containerColor=panel)){Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Extension,null,tint=blue);Spacer(Modifier.width(10.dp));Text(s.second)}}}}
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(skills){s->Card(colors=CardDefaults.cardColors(containerColor=panel)){Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Extension,null,tint=blue);Spacer(Modifier.width(10.dp));Text(s.name,Modifier.weight(1f));Switch(checked=s.enabled,onCheckedChange={db.setSkillEnabled(s.id,it);changed()});IconButton(onClick={db.deleteSkill(s.id);changed()}){Icon(Icons.Default.Delete,"Delete skill",tint=Color.LightGray)}}}}}
+    }
+}
+
+@Composable private fun MemoryPage(db:AppDatabase,activeAgent:Long,revision:Int,changed:()->Unit) {
+    val agents=remember(revision){db.agents()}
+    var selectedAgent by remember(activeAgent){mutableLongStateOf(activeAgent)}
+    val agent=agents.firstOrNull{it.id==selectedAgent} ?: agents.first()
+    val memories=remember(selectedAgent,revision){db.memoryItems(agent.id)}
+    var draft by remember(selectedAgent){mutableStateOf("")}
+    var menu by remember{mutableStateOf(false)}
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Agent memory",style=MaterialTheme.typography.headlineSmall)
+        Text("Saved notes are added to this agent's context when you chat.",color=Color.LightGray)
+        Spacer(Modifier.height(10.dp))
+        Box {
+            OutlinedButton(onClick={menu=true}) { Text(agent.name); Icon(Icons.Default.ExpandMore,null) }
+            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                agents.forEach { item -> DropdownMenuItem(text={Text(item.name)},onClick={selectedAgent=item.id;menu=false}) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth(),label={Text("New memory")},minLines=2,maxLines=4)
+        Button(onClick={if(draft.isNotBlank()){db.addMemory(agent.id,draft.trim());draft="";changed()}},enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth()) { Text("Save memory") }
+        Spacer(Modifier.height(12.dp))
+        if(memories.isEmpty()) Text("No saved memories for this agent yet.",color=Color.LightGray)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(memories) { item ->
+                Card(colors=CardDefaults.cardColors(containerColor=panel)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(item.content,Modifier.weight(1f),color=Color.White)
+                        IconButton(onClick={db.deleteMemory(item.id);changed()}) { Icon(Icons.Default.Delete,"Delete memory",tint=Color.LightGray) }
+                    }
+                }
+            }
+        }
     }
 }
 
