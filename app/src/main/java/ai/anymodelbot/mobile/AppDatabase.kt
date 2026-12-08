@@ -31,6 +31,17 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mob
         }; return out
     }
     fun addAgent(name:String,prompt:String) { writableDatabase.insert("agents",null,ContentValues().apply { put("name",name); put("prompt",prompt); put("model","gpt-4o-mini") }) }
+    fun updateAgent(id:Long,name:String,prompt:String) {
+        writableDatabase.update("agents",ContentValues().apply { put("name",name); put("prompt",prompt) },"id=?",arrayOf(id.toString()))
+    }
+    fun deleteAgent(id:Long):Long? {
+        val count=readableDatabase.rawQuery("SELECT COUNT(*) FROM agents",null).use { c -> if(c.moveToFirst()) c.getInt(0) else 0 }
+        if(count<=1) return null
+        writableDatabase.delete("messages","agent_id=?",arrayOf(id.toString()))
+        writableDatabase.delete("memories","agent_id=?",arrayOf(id.toString()))
+        writableDatabase.delete("agents","id=?",arrayOf(id.toString()))
+        return agents().firstOrNull()?.id
+    }
     fun messages(id:Long):List<ChatMessage> {
         val out=mutableListOf<ChatMessage>()
         readableDatabase.rawQuery("SELECT role,content FROM messages WHERE agent_id=? ORDER BY id DESC LIMIT 30",arrayOf(id.toString())).use { c ->
