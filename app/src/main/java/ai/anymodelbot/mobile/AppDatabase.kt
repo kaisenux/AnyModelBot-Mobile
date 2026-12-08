@@ -18,7 +18,7 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mob
         listOf(
             arrayOf("Assistant","You are a helpful personal AI assistant. Be accurate, clear and concise.",""),
             arrayOf("Researcher","You are a careful research assistant. Separate verified facts from uncertainty.",""),
-            arrayOf("Developer","You are a software engineering assistant. Explain trade-offs and provide testable code.","gpt-4o-mini")
+            arrayOf("Developer","You are a software engineering assistant. Explain trade-offs and provide testable code.","")
         ).forEach { row -> db.insert("agents", null, ContentValues().apply { put("name",row[0]); put("prompt",row[1]); put("model",row[2]) }) }
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
