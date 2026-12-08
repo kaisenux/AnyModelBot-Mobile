@@ -153,6 +153,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SettingsPage(provider:String,setProvider:(String)->Unit,base:String,setBase:(String)->Unit,model:String,setModel:(String)->Unit,key:String,setKey:(String)->Unit) {
     val ctx=LocalContext.current;val prefs=remember{ctx.getSharedPreferences("provider_settings",0)};var expanded by remember{mutableStateOf(false)}
     Column(Modifier.fillMaxSize().padding(16.dp)) {
