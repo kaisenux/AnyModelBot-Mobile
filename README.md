@@ -45,4 +45,4 @@ This is an independent Android implementation inspired by AnyModelBot (https://g
 
 ## Roadmap
 
-Streaming and cancellation; agent editing and deletion; memory review and retrieval controls; skill enable/disable and ZIP import/export; provider discovery; background tasks and notifications; Android share-sheet and document tools; optional integrations with explicit authorization. Desktop computer control and desktop channel adapters are not included.
+Still planned: streaming and cancellation; multiple named conversation sessions; tool/function calling and a mobile automation runtime; ZIP skill import/export; provider/model discovery; background tasks and notifications; Android share-sheet and document tools; automated tests and physical-device validation. Desktop computer control and desktop channel adapters are not included.
