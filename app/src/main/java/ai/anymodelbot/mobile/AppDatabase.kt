@@ -9,20 +9,23 @@ data class ChatMessage(val role: String, val content: String)
 data class MemoryItem(val id: Long, val content: String)
 data class SkillItem(val id: Long, val name: String, val enabled: Boolean)
 
-class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mobile.db", null, 1) {
+class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mobile.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE agents(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,prompt TEXT NOT NULL,model TEXT NOT NULL)")
         db.execSQL("CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT,agent_id INTEGER NOT NULL,role TEXT NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY AUTOINCREMENT,agent_id INTEGER NOT NULL,content TEXT NOT NULL)")
         db.execSQL("CREATE TABLE skills(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,content TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1)")
         listOf(
-            arrayOf("Assistant","You are a helpful personal AI assistant. Be accurate, clear and concise.","gpt-4o-mini"),
+            arrayOf("Assistant","You are a helpful personal AI assistant. Be accurate, clear and concise.",""),
             arrayOf("Researcher","You are a careful research assistant. Separate verified facts from uncertainty.","gpt-4o-mini"),
             arrayOf("Developer","You are a software engineering assistant. Explain trade-offs and provide testable code.","gpt-4o-mini")
         ).forEach { row -> db.insert("agents", null, ContentValues().apply { put("name",row[0]); put("prompt",row[1]); put("model",row[2]) }) }
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the initial schema; future versions will add data-preserving migrations here.
+        if(oldVersion<2) {
+            // Existing agents inherit the provider's global model until the user sets an override.
+            db.execSQL("UPDATE agents SET model=''")
+        }
     }
     fun agents(): List<Agent> {
         val out=mutableListOf<Agent>()
@@ -30,9 +33,9 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mob
             while(c.moveToNext()) out += Agent(c.getLong(0),c.getString(1),c.getString(2),c.getString(3))
         }; return out
     }
-    fun addAgent(name:String,prompt:String) { writableDatabase.insert("agents",null,ContentValues().apply { put("name",name); put("prompt",prompt); put("model","gpt-4o-mini") }) }
-    fun updateAgent(id:Long,name:String,prompt:String) {
-        writableDatabase.update("agents",ContentValues().apply { put("name",name); put("prompt",prompt) },"id=?",arrayOf(id.toString()))
+    fun addAgent(name:String,prompt:String,model:String="") { writableDatabase.insert("agents",null,ContentValues().apply { put("name",name); put("prompt",prompt); put("model",model) }) }
+    fun updateAgent(id:Long,name:String,prompt:String,model:String) {
+        writableDatabase.update("agents",ContentValues().apply { put("name",name); put("prompt",prompt); put("model",model) },"id=?",arrayOf(id.toString()))
     }
     fun deleteAgent(id:Long):Long? {
         val count=readableDatabase.rawQuery("SELECT COUNT(*) FROM agents",null).use { c -> if(c.moveToFirst()) c.getInt(0) else 0 }
