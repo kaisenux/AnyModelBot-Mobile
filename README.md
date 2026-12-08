@@ -8,7 +8,7 @@ Native Android implementation inspired by [AnyModelBot](https://github.com/model
 - ARMv7 and ARM64 APK targets.
 - Multiple agents with individual names, personas and chat histories.
 - Sequential team runs with up to five selected agents.
-- OpenAI-compatible Chat Completions and Anthropic Messages APIs.
+- OpenAI-compatible Chat Completions, Anthropic Messages and native Gemini generateContent APIs.
 - API-key encryption using Android Keystore (AES-GCM).
 - Local SQLite chat, agent, memory and skill storage.
 - Import text-based SKILL.md files into local skill library.
@@ -25,7 +25,7 @@ GitHub Actions builds the debug APK on pushes and pull requests and uploads it a
 
 ## Configure a model
 
-Open Settings, choose API format, enter provider base URL, model ID and API key, then save. OpenAI-compatible providers are called through /chat/completions. Anthropic uses its Messages endpoint. Model usage may incur provider charges; the app does not include free inference.
+Open Settings, choose API format, enter provider base URL, model ID and API key, then save. OpenAI-compatible providers are called through /chat/completions. Anthropic uses its Messages endpoint. Gemini uses the native generateContent endpoint. Model usage may incur provider charges; the app does not include free inference.
 
 ## Privacy
 
