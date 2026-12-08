@@ -23,6 +23,21 @@ class AiClient {
             url=if(base.endsWith("/messages")) base else "$base/messages"
             body=JSONObject().put("model",cfg.model).put("max_tokens",2048).put("system",system).put("messages",msgs)
             req.header("x-api-key",cfg.apiKey).header("anthropic-version","2023-06-01")
+        } else if(cfg.provider=="Gemini") {
+            val base=cfg.baseUrl.trimEnd('/')
+            val modelPath=if(cfg.model.startsWith("models/")) cfg.model else "models/${cfg.model}"
+            url="$base/$modelPath:generateContent?key=${java.net.URLEncoder.encode(cfg.apiKey,"UTF-8")}"
+            val contents=JSONArray()
+            for(i in 0 until msgs.length()) {
+                val message=msgs.getJSONObject(i)
+                contents.put(JSONObject()
+                    .put("role",if(message.optString("role")=="assistant") "model" else "user")
+                    .put("parts",JSONArray().put(JSONObject().put("text",message.optString("content")))))
+            }
+            body=JSONObject()
+                .put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system))))
+                .put("contents",contents)
+                .put("generationConfig",JSONObject().put("temperature",0.7).put("maxOutputTokens",2048))
         } else {
             val base=cfg.baseUrl.trimEnd('/')
             url=if(base.endsWith("/chat/completions")) base else "$base/chat/completions"
@@ -39,6 +54,9 @@ class AiClient {
             if(cfg.provider=="Anthropic") {
                 val content=json.optJSONArray("content") ?: JSONArray()
                 (0 until content.length()).mapNotNull { content.optJSONObject(it)?.optString("text") }.joinToString("\n").ifBlank { "Empty provider response." }
+            } else if(cfg.provider=="Gemini") {
+                val parts=json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+                (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }.joinToString("\n").ifBlank { "Empty provider response." }
             } else json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.takeIf { it.isNotBlank() } ?: "Empty provider response."
         }
     }
