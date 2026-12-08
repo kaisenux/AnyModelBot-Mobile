@@ -19,6 +19,9 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mob
             arrayOf("Developer","You are a software engineering assistant. Explain trade-offs and provide testable code.","gpt-4o-mini")
         ).forEach { row -> db.insert("agents", null, ContentValues().apply { put("name",row[0]); put("prompt",row[1]); put("model",row[2]) }) }
     }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Version 1 is the initial schema; future versions will add data-preserving migrations here.
+    }
     fun agents(): List<Agent> {
         val out=mutableListOf<Agent>()
         readableDatabase.rawQuery("SELECT id,name,prompt,model FROM agents ORDER BY id",null).use { c ->
