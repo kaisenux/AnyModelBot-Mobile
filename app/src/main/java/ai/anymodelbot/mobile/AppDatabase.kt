@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteOpenHelper
 
 data class Agent(val id: Long, val name: String, val prompt: String, val model: String)
 data class ChatMessage(val role: String, val content: String)
+data class MemoryItem(val id: Long, val content: String)
+data class SkillItem(val id: Long, val name: String, val enabled: Boolean)
 
 class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mobile.db", null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -37,17 +39,32 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, "anymodelbot-mob
     }
     fun addMessage(id:Long,role:String,content:String) { writableDatabase.insert("messages",null,ContentValues().apply { put("agent_id",id); put("role",role); put("content",content); put("created_at",System.currentTimeMillis()) }) }
     fun addMemory(id:Long,content:String) { writableDatabase.insert("memories",null,ContentValues().apply { put("agent_id",id); put("content",content) }) }
+    fun memoryItems(agentId:Long):List<MemoryItem> {
+        val out=mutableListOf<MemoryItem>()
+        readableDatabase.rawQuery("SELECT id,content FROM memories WHERE agent_id=? ORDER BY id DESC",arrayOf(agentId.toString())).use { c ->
+            while(c.moveToNext()) out += MemoryItem(c.getLong(0),c.getString(1))
+        }
+        return out
+    }
+    fun deleteMemory(id:Long) { writableDatabase.delete("memories","id=?",arrayOf(id.toString())) }
+    fun clearMessages(agentId:Long) { writableDatabase.delete("messages","agent_id=?",arrayOf(agentId.toString())) }
     fun memories(id:Long):String {
         val out=mutableListOf<String>()
         readableDatabase.rawQuery("SELECT content FROM memories WHERE agent_id=? ORDER BY id DESC LIMIT 30",arrayOf(id.toString())).use { c -> while(c.moveToNext()) out += c.getString(0) }
         return out.reversed().joinToString("\n")
     }
     fun addSkill(name:String,content:String) { writableDatabase.insert("skills",null,ContentValues().apply { put("name",name); put("content",content.take(20000)); put("enabled",1) }) }
-    fun skills():List<Pair<Long,String>> {
-        val out=mutableListOf<Pair<Long,String>>()
-        readableDatabase.rawQuery("SELECT id,name FROM skills ORDER BY name",null).use { c -> while(c.moveToNext()) out += c.getLong(0) to c.getString(1) }
+    fun skills():List<SkillItem> {
+        val out=mutableListOf<SkillItem>()
+        readableDatabase.rawQuery("SELECT id,name,enabled FROM skills ORDER BY name",null).use { c ->
+            while(c.moveToNext()) out += SkillItem(c.getLong(0),c.getString(1),c.getInt(2)==1)
+        }
         return out
     }
+    fun setSkillEnabled(id:Long,enabled:Boolean) {
+        writableDatabase.update("skills",ContentValues().apply { put("enabled",if(enabled) 1 else 0) },"id=?",arrayOf(id.toString()))
+    }
+    fun deleteSkill(id:Long) { writableDatabase.delete("skills","id=?",arrayOf(id.toString())) }
     fun skillText():String {
         val out=mutableListOf<String>()
         readableDatabase.rawQuery("SELECT name,content FROM skills WHERE enabled=1",null).use { c -> while(c.moveToNext()) out += "Skill: "+c.getString(0)+"\n"+c.getString(1) }
