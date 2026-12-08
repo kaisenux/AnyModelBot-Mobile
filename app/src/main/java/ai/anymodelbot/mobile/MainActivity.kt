@@ -1,0 +1,190 @@
+package ai.anymodelbot.mobile
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+class MainActivity:ComponentActivity() {
+    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); val db=AppDatabase(this); val sec=SecureStore(this); setContent { BotApp(db,sec) } }
+}
+private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private val blue=Color(0xFF69A7FF)
+
+@Composable private fun BotApp(db:AppDatabase,sec:SecureStore) {
+    var tab by remember { mutableIntStateOf(0) }; var revision by remember { mutableIntStateOf(0) }
+    var active by remember { mutableLongStateOf(db.agents().firstOrNull()?.id ?: 1L) }
+    val ctx= LocalContext.current
+    var provider by remember { mutableStateOf("OpenAI-compatible") }
+    var base by remember { mutableStateOf("https://api.openai.com/v1") }
+    var model by remember { mutableStateOf("gpt-4o-mini") }
+    var key by remember { mutableStateOf(sec.readApiKey()) }
+    MaterialTheme(colorScheme=darkColorScheme(primary=blue,background=bg,surface=panel)) {
+        Scaffold(containerColor=bg,bottomBar={
+            NavigationBar(containerColor=panel) {
+                listOf("Chat","Agents","Skills","Settings").forEachIndexed { i,label ->
+                    NavigationBarItem(selected=tab==i,onClick={tab=i},icon={
+                        Icon(when(i){0->Icons.Default.Chat;1->Icons.Default.Groups;2->Icons.Default.Extension;else->Icons.Default.Settings},null)
+                    },label={Text(label)})
+                }
+            }
+        }) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                when(tab) {
+                    0->ChatPage(db,sec,active,{active=it},revision){revision++}
+                    1->AgentsPage(db,active,{active=it;tab=0},revision){revision++}
+                    2->SkillsPage(db,revision){revision++}
+                    else->SettingsPage(provider,{provider=it},base,{base=it},model,{model=it},key,{key=it;sec.saveApiKey(it)})
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun ChatPage(db:AppDatabase,sec:SecureStore,agentId:Long,onAgent:(Long)->Unit,revision:Int,changed:()->Unit) {
+    val ctx=LocalContext.current; val agents=remember(revision){db.agents()}; val agent=agents.firstOrNull{it.id==agentId}?:agents.first()
+    var history by remember(agentId,revision){mutableStateOf(db.messages(agent.id))}; var input by remember{mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}; var error by remember{mutableStateOf("")}; var menu by remember{mutableStateOf(false)}
+    var team by remember{mutableStateOf(false)}; var teamIds by remember{mutableStateOf(setOf(agent.id))}
+    val scope= rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)){Text("AnyModelBot",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Text("Mobile AI workspace",color=Color.LightGray,style=MaterialTheme.typography.labelSmall)}
+            Box { TextButton(onClick={menu=true}){Text(agent.name);Icon(Icons.Default.ExpandMore,null)}
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false}){agents.forEach{a->DropdownMenuItem(text={Text(a.name)},onClick={onAgent(a.id).also{menu=false}})}}
+            }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected=!team,onClick={team=false},label={Text("Single")})
+            FilterChip(selected=team,onClick={team=true},label={Text("Team run")})
+        }
+        if(team) {
+            Text("Select agents. Each agent makes a separate model request and may incur charges.",color=Color(0xFFFFD180),style=MaterialTheme.typography.labelSmall)
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) { agents.forEach{a->FilterChip(selected=a.id in teamIds,onClick={teamIds=if(a.id in teamIds) teamIds-a.id else teamIds+a.id},label={Text(a.name)})} }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            if(history.isEmpty()) item { Card(colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(16.dp)){Text("Start a conversation",fontWeight=FontWeight.Bold);Text("Add your provider key in Settings to begin.",color=Color.LightGray)}} }
+            items(history){m->Column(Modifier.fillMaxWidth(),horizontalAlignment=if(m.role=="user") Alignment.End else Alignment.Start){
+                Text(if(m.role=="user") "YOU" else agent.name.uppercase(),color=blue,style=MaterialTheme.typography.labelSmall)
+                Surface(color=if(m.role=="user") Color(0xFF20395D) else panel,shape=RoundedCornerShape(14.dp)){Text(m.content,Modifier.padding(12.dp),color=Color.White)}
+            }}
+            if(busy)item{Text("Thinking…",color=blue)}
+        }
+        if(error.isNotBlank())Text(error,color=Color(0xFFFFB4AB),style=MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment=Alignment.Bottom) {
+            OutlinedTextField(input,{input=it},Modifier.weight(1f),placeholder={Text("Message your agent…")},maxLines=5)
+            IconButton(enabled=!busy&&input.isNotBlank(),onClick={
+                val prompt=input.trim();input="";busy=true;error=""
+                scope.launch {
+                    try {
+                        val prefs=ctx.getSharedPreferences("provider_settings",0)
+                        val cfg=ProviderConfig(prefs.getString("provider","OpenAI-compatible")?:"OpenAI-compatible",prefs.getString("base_url","https://api.openai.com/v1")?:"https://api.openai.com/v1",prefs.getString("model","gpt-4o-mini")?:"gpt-4o-mini",sec.readApiKey())
+                        db.addMessage(agent.id,"user",prompt)
+                        if(!team) {
+                            val old=db.messages(agent.id).dropLast(1).takeLast(20)
+                            val system=agent.prompt+"\n"+db.memories(agent.id)+"\n"+db.skillText()
+                            val answer=AiClient().complete(cfg,system,old,prompt)
+                            db.addMessage(agent.id,"assistant",answer)
+                        } else {
+                            val selected=agents.filter{it.id in teamIds}.ifEmpty{listOf(agent)}.take(5)
+                            val contributions=mutableListOf<String>()
+                            for(member in selected) {
+                                val promptForAgent="User request: "+prompt+"\nPrevious team contributions:\n"+contributions.joinToString("\n\n")
+                                val answer=AiClient().complete(cfg,member.prompt,emptyList(),promptForAgent)
+                                contributions += member.name+": "+answer
+                                db.addMessage(member.id,"assistant",answer)
+                            }
+                            db.addMessage(agent.id,"assistant",contributions.joinToString("\n\n"))
+                        }
+                        history=db.messages(agent.id);changed()
+                    } catch(e:Exception){error=e.message?:"Request failed."} finally{busy=false}
+                }
+            }){Icon(Icons.Default.Send,"Send",tint=blue)}
+        }
+    }
+}
+
+@Composable private fun AgentsPage(db:AppDatabase,active:Long,onSelect:(Long)->Unit,revision:Int,changed:()->Unit) {
+    val agents=remember(revision){db.agents()};var add by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var prompt by remember{mutableStateOf("")}
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically){Text("Your agents",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));Button(onClick={add=true}){Icon(Icons.Default.Add,null);Text("New")}}
+        Text("Separate personas and conversation histories.",color=Color.LightGray)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(agents){a->
+            Card(Modifier.fillMaxWidth().clickable{onSelect(a.id)},colors=CardDefaults.cardColors(containerColor=panel)){
+                Column(Modifier.padding(14.dp)){Row{Text(a.name,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));if(a.id==active)Text("ACTIVE",color=blue)};Text(a.prompt,color=Color.LightGray,maxLines=2);Text("Model: "+a.model,color=blue,style=MaterialTheme.typography.labelSmall)}
+            }
+        }}
+    }
+    if(add)AlertDialog(onDismissRequest={add=false},title={Text("Create agent")},text={Column{
+        OutlinedTextField(name,{name=it},label={Text("Name")});OutlinedTextField(prompt,{prompt=it},label={Text("Personality / instructions")},minLines=3)
+    }},confirmButton={TextButton(onClick={if(name.isNotBlank()&&prompt.isNotBlank()){db.addAgent(name.trim(),prompt.trim());name="";prompt="";add=false;changed()}}){Text("Create")}},dismissButton={TextButton(onClick={add=false}){Text("Cancel")}})
+}
+
+@Composable private fun SkillsPage(db:AppDatabase,revision:Int,changed:()->Unit) {
+    val ctx=LocalContext.current;val skills=remember(revision){db.skills()};var status by remember{mutableStateOf("Import a SKILL.md or text file. Imported instructions are included in agent context.")}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)try{
+        val content=ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}.orEmpty()
+        if(content.isNotBlank()){db.addSkill(uri.lastPathSegment?.substringAfterLast('/')?:"Imported skill",content);status="Skill imported.";changed()}
+    }catch(e:Exception){status="Import failed: "+(e.message?:"unknown error")}}
+    Column(Modifier.fillMaxSize().padding(16.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){Text("Skills library",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));Button(onClick={picker.launch(arrayOf("text/*","application/octet-stream"))}){Icon(Icons.Default.FileOpen,null);Text("Import")}}
+        Text(status,color=Color.LightGray);Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(skills){s->Card(colors=CardDefaults.cardColors(containerColor=panel)){Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Extension,null,tint=blue);Spacer(Modifier.width(10.dp));Text(s.second)}}}}
+    }
+}
+
+@Composable private fun SettingsPage(provider:String,setProvider:(String)->Unit,base:String,setBase:(String)->Unit,model:String,setModel:(String)->Unit,key:String,setKey:(String)->Unit) {
+    val ctx=LocalContext.current;val prefs=remember{ctx.getSharedPreferences("provider_settings",0)};var expanded by remember{mutableStateOf(false)}
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Model provider",style=MaterialTheme.typography.headlineSmall)
+        Text("API key encrypted with Android Keystore; conversations remain in local app storage.",color=Color.LightGray)
+        Spacer(Modifier.height(12.dp))
+        ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
+            OutlinedTextField(provider,{},Modifier.menuAnchor().fillMaxWidth(),readOnly=true,label={Text("API format")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)})
+            ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                listOf("OpenAI-compatible","Anthropic").forEach{item->DropdownMenuItem(text={Text(item)},onClick={
+                    setProvider(item);prefs.edit().putString("provider",item).apply()
+                    if(item=="Anthropic"&&base=="https://api.openai.com/v1")setBase("https://api.anthropic.com/v1")
+                    expanded=false
+                })}
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(base,{setBase(it);prefs.edit().putString("base_url",it).apply()},Modifier.fillMaxWidth(),label={Text("API base URL")},singleLine=true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(model,{setModel(it);prefs.edit().putString("model",it).apply()},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(key,setKey,Modifier.fillMaxWidth(),label={Text("API key")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+        Spacer(Modifier.height(12.dp))
+        Card(colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(14.dp)){
+            Text("Provider examples",fontWeight=FontWeight.Bold)
+            Text("OpenAI: https://api.openai.com/v1",color=Color.LightGray)
+            Text("DeepSeek: https://api.deepseek.com/v1",color=Color.LightGray)
+            Text("OpenRouter: https://openrouter.ai/api/v1",color=Color.LightGray)
+            Text("Anthropic: https://api.anthropic.com/v1",color=Color.LightGray)
+            Text("Use the exact model ID and provider API base URL.",color=Color.LightGray)
+        }}
+        Spacer(Modifier.height(12.dp))
+        Button(onClick={prefs.edit().putString("provider",provider).putString("base_url",base).putString("model",model).apply()},Modifier.fillMaxWidth()){Text("Save settings")}
+    }
+}
