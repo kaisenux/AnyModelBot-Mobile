@@ -37,9 +37,9 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
     var active by remember { mutableLongStateOf(db.agents().firstOrNull()?.id ?: 1L) }
     val ctx= LocalContext.current
     val providerPrefs=remember { ctx.getSharedPreferences("provider_settings",0) }
-    var provider by remember { mutableStateOf(providerPrefs.getString("provider","OpenAI-compatible") ?: "OpenAI-compatible") }
-    var base by remember { mutableStateOf(providerPrefs.getString("base_url","https://api.openai.com/v1") ?: "https://api.openai.com/v1") }
-    var model by remember { mutableStateOf(providerPrefs.getString("model","gpt-4o-mini") ?: "gpt-4o-mini") }
+    var provider by remember { mutableStateOf(providerPrefs.getString("provider","Gemini") ?: "Gemini") }
+    var base by remember { mutableStateOf(providerPrefs.getString("base_url","https://generativelanguage.googleapis.com/v1beta") ?: "https://generativelanguage.googleapis.com/v1beta") }
+    var model by remember { mutableStateOf(providerPrefs.getString("model","gemini-2.5-flash-lite") ?: "gemini-2.5-flash-lite") }
     var key by remember { mutableStateOf(sec.readApiKey()) }
     MaterialTheme(colorScheme=darkColorScheme(primary=blue,background=bg,surface=panel)) {
         Scaffold(containerColor=bg,bottomBar={
@@ -231,22 +231,27 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SettingsPage(provider:String,setProvider:(String)->Unit,base:String,setBase:(String)->Unit,model:String,setModel:(String)->Unit,key:String,setKey:(String)->Unit) {
-    val ctx=LocalContext.current;val prefs=remember{ctx.getSharedPreferences("provider_settings",0)};var expanded by remember{mutableStateOf(false)}
+    val ctx=LocalContext.current
+    val prefs=remember{ctx.getSharedPreferences("provider_settings",0)}
+    var expanded by remember{mutableStateOf(false)}
+    var testing by remember{mutableStateOf(false)}
+    var testResult by remember{mutableStateOf("")}
+    val scope= rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Model provider",style=MaterialTheme.typography.headlineSmall)
-        Text("API key encrypted with Android Keystore; conversations remain in local app storage.",color=Color.LightGray)
+        Text("Free setup: Gemini offers a free API tier for eligible models, subject to usage limits. Your own key is required.",color=Color.LightGray)
         Spacer(Modifier.height(12.dp))
         ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
             OutlinedTextField(provider,{},Modifier.menuAnchor().fillMaxWidth(),readOnly=true,label={Text("API format")},trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded)})
             ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                listOf("OpenAI-compatible","Anthropic","Gemini").forEach{item->DropdownMenuItem(text={Text(item)},onClick={
+                listOf("Gemini","OpenAI-compatible","Anthropic").forEach{item->DropdownMenuItem(text={Text(item)},onClick={
                     setProvider(item);prefs.edit().putString("provider",item).apply()
                     when(item) {
-                        "Anthropic" -> { if(base=="https://api.openai.com/v1")setBase("https://api.anthropic.com/v1"); if(model=="gpt-4o-mini")setModel("claude-3-5-haiku-latest") }
-                        "Gemini" -> { setBase("https://generativelanguage.googleapis.com/v1beta"); if(model=="gpt-4o-mini"||model.startsWith("claude-"))setModel("gemini-2.5-flash") }
+                        "Anthropic" -> { if(base=="https://generativelanguage.googleapis.com/v1beta"||base=="https://api.openai.com/v1")setBase("https://api.anthropic.com/v1"); if(model=="gpt-4o-mini"||model.startsWith("gemini-"))setModel("claude-3-5-haiku-latest") }
+                        "Gemini" -> { setBase("https://generativelanguage.googleapis.com/v1beta"); if(model=="gpt-4o-mini"||model.startsWith("claude-"))setModel("gemini-2.5-flash-lite") }
                         else -> { if(base=="https://api.anthropic.com/v1"||base=="https://generativelanguage.googleapis.com/v1beta")setBase("https://api.openai.com/v1"); if(model.startsWith("gemini-")||model.startsWith("claude-"))setModel("gpt-4o-mini") }
                     }
-                    expanded=false
+                    testResult="";expanded=false
                 })}
             }
         }
@@ -255,18 +260,39 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(model,{setModel(it);prefs.edit().putString("model",it).apply()},Modifier.fillMaxWidth(),label={Text("Model ID")},singleLine=true)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(key,setKey,Modifier.fillMaxWidth(),label={Text("API key")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+        OutlinedTextField(key,setKey,Modifier.fillMaxWidth(),label={Text("Your API key")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password))
+        if(provider=="Gemini") {
+            Spacer(Modifier.height(6.dp))
+            Text("Free-tier model preset: gemini-2.5-flash-lite",color=blue,style=MaterialTheme.typography.labelSmall)
+            Text("Create your own key in Google AI Studio. Do not use a key shared publicly or paste it into GitHub.",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+            TextButton(onClick={testResult="Open Google AI Studio in your browser: https://aistudio.google.com/app/apikey"}) { Text("Google AI Studio — create API key") }
+        }
         Spacer(Modifier.height(12.dp))
         Card(colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(14.dp)){
             Text("Provider examples",fontWeight=FontWeight.Bold)
-            Text("OpenAI: https://api.openai.com/v1",color=Color.LightGray)
+            Text("OpenAI-compatible: https://api.openai.com/v1",color=Color.LightGray)
             Text("DeepSeek: https://api.deepseek.com/v1",color=Color.LightGray)
             Text("OpenRouter: https://openrouter.ai/api/v1",color=Color.LightGray)
             Text("Anthropic: https://api.anthropic.com/v1",color=Color.LightGray)
             Text("Gemini: https://generativelanguage.googleapis.com/v1beta",color=Color.LightGray)
-            Text("Use the exact model ID and provider API base URL.",color=Color.LightGray)
+            Text("Free tiers have quotas and may change. Check the provider's terms and eligibility.",color=Color.LightGray)
         }}
         Spacer(Modifier.height(12.dp))
-        Button(onClick={prefs.edit().putString("provider",provider).putString("base_url",base).putString("model",model).apply()},Modifier.fillMaxWidth()){Text("Save settings")}
+        Button(onClick={
+            prefs.edit().putString("provider",provider).putString("base_url",base).putString("model",model).apply()
+            testResult="Settings saved."
+        },Modifier.fillMaxWidth()){Text("Save settings")}
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(enabled=!testing&&key.isNotBlank(),onClick={
+            testing=true;testResult="Testing connection…"
+            scope.launch {
+                try {
+                    val answer=AiClient().complete(ProviderConfig(provider,base,model,key),"Reply with exactly: Connection successful.",emptyList(),"Test connection")
+                    testResult="Connected. Model replied: "+answer.take(160)
+                } catch(e:Exception) { testResult="Connection failed: "+(e.message?: "Unknown error").take(240) }
+                finally { testing=false }
+            }
+        },modifier=Modifier.fillMaxWidth()){Text(if(testing)"Testing…" else "Test connection")}
+        if(testResult.isNotBlank()) Text(testResult,color=if(testResult.startsWith("Connected")) Color(0xFF8BE9A8) else Color.LightGray,style=MaterialTheme.typography.bodySmall)
     }
 }
