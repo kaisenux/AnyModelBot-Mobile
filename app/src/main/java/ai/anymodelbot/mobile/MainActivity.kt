@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -232,6 +233,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun SettingsPage(provider:String,setProvider:(String)->Unit,base:String,setBase:(String)->Unit,model:String,setModel:(String)->Unit,key:String,setKey:(String)->Unit) {
     val ctx=LocalContext.current
+    val uriHandler=LocalUriHandler.current
     val prefs=remember{ctx.getSharedPreferences("provider_settings",0)}
     var expanded by remember{mutableStateOf(false)}
     var testing by remember{mutableStateOf(false)}
@@ -265,7 +267,7 @@ private val bg=Color(0xFF0B1020); private val panel=Color(0xFF151D31); private v
             Spacer(Modifier.height(6.dp))
             Text("Free-tier model preset: gemini-2.5-flash-lite",color=blue,style=MaterialTheme.typography.labelSmall)
             Text("Create your own key in Google AI Studio. Do not use a key shared publicly or paste it into GitHub.",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
-            TextButton(onClick={testResult="Open Google AI Studio in your browser: https://aistudio.google.com/app/apikey"}) { Text("Google AI Studio — create API key") }
+            TextButton(onClick={uriHandler.openUri("https://aistudio.google.com/app/apikey")}) { Text("Open Google AI Studio") }
         }
         Spacer(Modifier.height(12.dp))
         Card(colors=CardDefaults.cardColors(containerColor=panel)){Column(Modifier.padding(14.dp)){
